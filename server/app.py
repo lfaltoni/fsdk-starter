@@ -523,14 +523,39 @@ if os.getenv('ENABLE_TENANCY', 'false').lower() == 'true':
 # 16. Serve Uploads (development convenience)
 # ============================================================================
 
-from flask import send_file as _send_file
+from flask import send_from_directory as _send_from_directory
+from werkzeug.utils import safe_join as _safe_join
+
+
+def _upload_not_found():
+    # One uniform 404 for every refusal, so the response is no oracle for
+    # what exists outside uploads/.
+    return jsonify({'error': 'File not found'}), 404
+
 
 @app.route('/uploads/<path:filename>', methods=['GET'])
 def serve_upload(filename):
-    file_path = os.path.join(_upload_base, filename)
-    if os.path.exists(file_path):
-        return _send_file(file_path)
-    return jsonify({'error': 'File not found'}), 404
+    """Serve uploaded files (development convenience).
+
+    Never reads outside ``_upload_base``: refuses NUL/backslash, resolves with
+    werkzeug ``safe_join`` (no ``..``/absolute escape), then checks the realpath
+    (symlinks) stays inside the uploads dir before probing the filesystem.
+    """
+    if '\x00' in filename or '\\' in filename:
+        return _upload_not_found()
+    file_path = _safe_join(_upload_base, filename)
+    if file_path is None:
+        return _upload_not_found()
+    try:
+        real_base = os.path.realpath(_upload_base)
+        real_path = os.path.realpath(file_path)
+        if os.path.commonpath([real_base, real_path]) != real_base:
+            return _upload_not_found()
+        if not os.path.isfile(real_path):
+            return _upload_not_found()
+    except (ValueError, OSError):
+        return _upload_not_found()
+    return _send_from_directory(real_base, os.path.relpath(real_path, real_base))
 
 # ============================================================================
 # 17. Root Endpoint
