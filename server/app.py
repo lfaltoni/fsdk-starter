@@ -156,11 +156,11 @@ LIFECYCLE_MODULES = [
 ]
 
 for module_path in LIFECYCLE_MODULES:
+    # No ImportError swallow: these modules ship with foundation-sdk, so a missing one is a typo or a
+    # version mismatch, and skipping it would silently drop its cleanup (e.g. session rows of deleted users).
     try:
         mod = importlib.import_module(module_path)
         mod.init(UserLifecycleRegistry)
-    except ImportError:
-        logger.warning(f'Lifecycle module not found: {module_path}')
     except Exception as e:
         logger.error(f'Failed to init lifecycle module {module_path}: {e}')
         raise
