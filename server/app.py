@@ -479,17 +479,18 @@ api.register_blueprint(invite_token_blp)
 # ============================================================================
 
 if os.getenv('ENABLE_BILLING', 'false').lower() == 'true':
-    try:
-        from foundation.billing.api import create_billing_blueprint
-        from flask_login import current_user, login_required
-        billing_blp = create_billing_blueprint(
-            owner_id_getter=lambda: current_user.user_id,
-            auth_decorators=[login_required],
-        )
-        api.register_blueprint(billing_blp)
-        logger.info('Billing domain enabled')
-    except ImportError:
-        logger.warning('Billing domain not available in this foundation-sdk version')
+    # No try/except ImportError: a wrong import or argument must stop the boot, not turn into a warning
+    # (the old block passed auth_decorators=, which create_billing_blueprint does not take, so the flag
+    # crashed the boot with a TypeError; the tenancy block had the same swallow and hid a wrong import).
+    from foundation.billing.api.smorest_billing_blueprint import create_billing_blueprint
+    from flask_login import current_user, login_required
+    billing_blp = create_billing_blueprint(
+        owner_id_getter=lambda: current_user.user_id,
+        read_decorators=[login_required],
+        write_decorators=[login_required],
+    )
+    api.register_blueprint(billing_blp)
+    logger.info('Billing domain enabled')
 
 # RBAC for the (optional) tenancy/teams domain. Set unconditionally so that
 # flipping ENABLE_TENANCY=true works out of the box — the teams service fails
