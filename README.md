@@ -91,7 +91,7 @@ fsdk-starter/
 | `ENVIRONMENT` | `development` | `development`, `testing` or `production`; any other value refuses to boot |
 | `RESEND_API_KEY` | (empty) | Resend email. Empty: dev/testing log emails to the console; production refuses to boot |
 | `EMAIL_FROM` | `noreply@localhost` (dev) | From address for all email; required in production |
-| `ENABLE_BILLING` | `false` | Enable Stripe billing domain |
+| `ENABLE_BILLING` | `false` | Register the billing routes. Needs `app.billing_service` set in `server/app.py` section 15 (your provider + subscription model; see foundation/billing/DOMAIN.md); without it the boot stops with a message |
 | `ENABLE_TENANCY` | `false` | Enable teams/tenancy domain |
 | `CORS_ORIGINS` | `http://localhost:3000` | Allowed CORS origins |
 
