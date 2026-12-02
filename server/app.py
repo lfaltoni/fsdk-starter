@@ -510,14 +510,36 @@ app.config['RBAC'] = RBACConfig(
 )
 
 if os.getenv('ENABLE_TENANCY', 'false').lower() == 'true':
-    try:
-        from foundation.teams.api import create_team_blueprint
-        from flask_login import login_required
-        team_blp = create_team_blueprint(auth_decorators=[login_required])
-        api.register_blueprint(team_blp)
-        logger.info('Tenancy/teams domain enabled')
-    except ImportError:
-        logger.warning('Teams domain not available in this foundation-sdk version')
+    # No try/except ImportError here: a wrong import used to be swallowed into a
+    # warning, so the flag silently registered no team routes. A missing module
+    # must stop boot.
+    from foundation.billing import validate_wiring as _validate_billing_wiring
+    from foundation.billing.service import BillingService
+    from foundation.teams.service import TeamInviteService
+    from foundation.tenancy.api.smorest_tenancy_blueprint import create_team_blueprint
+    from foundation.tenancy.models import (  # noqa: F401  (tables for create_all)
+        Tenant,
+        TenantInvite,
+        TenantMembership,
+        TenantSubscription,
+        TenantUsageRecord,
+    )
+
+    # The invite route is tier-gated (check_tier_limit('members')). Without a
+    # BillingService the gate fails closed (billing.service_missing), so attach
+    # one with no payment provider and DECLARE the passthrough (the gate demands
+    # BILLING_PASSTHROUGH is True rather than inferring it).
+    if getattr(app, 'billing_service', None) is None:
+        app.billing_service = BillingService(TenantSubscription)
+        app.config['BILLING_PASSTHROUGH'] = True
+
+    team_blp = create_team_blueprint(
+        TeamInviteService(TenantInvite, TenantMembership), TenantMembership
+    )
+    api.register_blueprint(team_blp, url_prefix='/api/team')
+    # Turn any gate/wiring mistake into a boot error, not a 500 on a customer.
+    _validate_billing_wiring(app)
+    logger.info('Tenancy/teams domain enabled')
 
 # ============================================================================
 # 16. Serve Uploads (development convenience)
