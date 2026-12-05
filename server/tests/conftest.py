@@ -69,6 +69,13 @@ def clean_tables(app):
         # test (e.g. the user Flask-Login loaded) outlive the rows they point
         # at and raise ObjectDeletedError on the next refresh.
         _db.session.remove()
+    # The app is session-scoped, so rate-limit counters would carry across
+    # tests (10 uploads/min trips mid-suite). Every test starts with fresh ones.
+    # (getattr: with the wiring removed, test_rate_limits must fail on missing
+    # 429s, not error out here.)
+    limiter = getattr(starter_app, 'limiter', None)
+    if limiter is not None:
+        limiter.reset()
     yield
 
 

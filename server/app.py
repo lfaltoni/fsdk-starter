@@ -520,6 +520,32 @@ if os.getenv('ENABLE_TENANCY', 'false').lower() == 'true':
         logger.warning('Teams domain not available in this foundation-sdk version')
 
 # ============================================================================
+# 15a. Rate Limiting (AFTER every blueprint is registered)
+# ============================================================================
+# The SDK's auth defaults (login 10/min, register 5/min, password reset 3/min,
+# ...) only exist once these two calls run; without them every auth endpoint is
+# unthrottled. Limits on already-registered views go through limit_view, never a
+# bare limiter.limit(...)(view): that form discards the wrapper and is a silent
+# no-op (FSDK a771752).
+# Storage: outside development the SDK refuses in-memory counters. Set
+# RATELIMIT_STORAGE_URI=redis://... (shared), or declare per-worker in-memory
+# limits on purpose with RATELIMIT_ALLOW_IN_MEMORY=true.
+
+from foundation.core.config import env_flag
+from foundation.core.rate_limiting import (
+    apply_auth_rate_limits,
+    configure_rate_limiting,
+    limit_view,
+)
+
+if os.getenv('RATELIMIT_STORAGE_URI'):
+    app.config['RATELIMIT_STORAGE_URI'] = os.environ['RATELIMIT_STORAGE_URI']
+app.config['RATELIMIT_ALLOW_IN_MEMORY'] = env_flag('RATELIMIT_ALLOW_IN_MEMORY')
+limiter = configure_rate_limiting(app)
+apply_auth_rate_limits(app)
+limit_view(app, 'media.MediaUpload', '10/minute')
+
+# ============================================================================
 # 16. Serve Uploads (development convenience)
 # ============================================================================
 
