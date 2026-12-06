@@ -69,3 +69,6 @@ echo "==> installing + repointing editable foundation-sdk -> ${SDK_PATH}${SDK_EX
 # 5. Self-check (foundation is a PEP-420 namespace package, so report __path__).
 "$VPY" -c 'import foundation; print("==> import foundation OK:", getattr(foundation, "__file__", None) or list(foundation.__path__)[0])'
 echo "==> fsdk-starter dev env ready. dev.sh runs the app from $APP_DIR; activate: source $VENV/bin/activate"
+
+# Git hooks: the tracked pre-push hook refuses to publish private hosts, IPs, home paths or keys (public repo).
+git config core.hooksPath .githooks

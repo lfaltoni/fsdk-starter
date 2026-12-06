@@ -1,0 +1,5 @@
+#!/bin/sh
+# Tracked pre-push hook (core.hooksPath .githooks; scripts/setup.sh wires it). This repo is PUBLIC: refuse a push
+# that would publish a private host, IP, home path or key (tools/public_denylist.py reads git's ref lines on stdin).
+python3 tools/public_denylist.py "$@" || { echo "pre-push: public denylist hit, push blocked." >&2; exit 1; }
+python3 -m unittest discover -s tools/tests -q || { echo "pre-push: tools/tests failed, push blocked." >&2; exit 1; }
