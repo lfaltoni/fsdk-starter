@@ -23,7 +23,9 @@ class DenylistTest(unittest.TestCase):
         self.remote, self.repo = root / 'origin.git', root / 'work'
         self.listfile = root / 'denylist'
         self.listfile.write_text(f'# private hosts\n\\b{HOST[:-1]}\\d*\\b\n')
-        self.env = {**os.environ, 'PUBLIC_DENYLIST': str(self.listfile), 'GIT_AUTHOR_NAME': 't',
+        # A hook run from a worktree exports GIT_DIR (and friends); the throwaway repos must not inherit them.
+        base = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        self.env = {**base, 'PUBLIC_DENYLIST': str(self.listfile), 'GIT_AUTHOR_NAME': 't',
                     'GIT_AUTHOR_EMAIL': 't@example.com', 'GIT_COMMITTER_NAME': 't', 'GIT_COMMITTER_EMAIL': 't@example.com'}
         self.git_in(root, 'init', '-q', '--bare', str(self.remote))
         self.git_in(root, 'init', '-q', '-b', 'main', str(self.repo))
