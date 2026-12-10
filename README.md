@@ -94,6 +94,7 @@ fsdk-starter/
 | `ENABLE_BILLING` | `false` | Enable Stripe billing domain |
 | `ENABLE_TENANCY` | `false` | Enable teams/tenancy domain |
 | `CORS_ORIGINS` | `http://localhost:3000` | Allowed CORS origins |
+| `FOUNDATION_SKIP_DOTENV` | (unset) | `1`/`true`/`yes`/`on`: load no `.env` at all (app.py and foundation-sdk >= 7ee8a6f1). The test suite sets it so `server/.env` can't override the test settings |
 
 ### Frontend (`frontend/.env.local`)
 
@@ -134,6 +135,8 @@ When you write a rule:
 The starter registers nothing, because it ships no media-bearing entity: the demo page's `entity_type='demo_items'` uses a string `entity_id` (`'demo-1'`) that cannot reach the `<int:entity_id>` routes, and `User`'s primary key is a TEXT uuid, so `entity_type='user'` is unaddressable too. Reads (the gallery GETs) are public and ungated by design — the predicate governs writes only.
 
 Tests: `server/tests/test_media_authorization.py` (run `server/.venv/bin/python -m pytest tests/` from `server/`). They are deliberately negative — a "the owner can upload" test passes identically with or without an authorization check — and cover every mutating endpoint across **both** auth channels, because `auth_required` tries the session cookie first and only falls through to JWT.
+
+The suite never reads `server/.env`: `tests/conftest.py` sets `FOUNDATION_SKIP_DOTENV=1` before importing the app (guarded by `tests/test_skip_dotenv.py`, which plants a `.env` and checks nothing leaks).
 
 ### Optional Domains
 

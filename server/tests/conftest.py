@@ -15,6 +15,11 @@ import uuid
 import pytest
 
 # --- environment must be set before `import app` --------------------------
+# First: no dotenv file may leak into the suite. app.py loads server/.env with
+# override=True, which would replace every value set below with the developer's
+# own (their DB, their mail key). foundation-sdk >= 7ee8a6f1 also skips its cwd
+# .env / .env.test on this flag. Guarded by tests/test_skip_dotenv.py.
+os.environ['FOUNDATION_SKIP_DOTENV'] = '1'
 _TMP_DB = os.path.join(tempfile.mkdtemp(prefix='fsdk-starter-tests-'), 'test.db')
 
 os.environ['SECRET_KEY'] = 'test-secret-key-for-fsdk-starter-tests'

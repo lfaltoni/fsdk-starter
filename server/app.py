@@ -26,7 +26,20 @@ import os
 import sys
 from dotenv import load_dotenv
 
-load_dotenv(override=True)
+
+def dotenv_skipped() -> bool:
+    """True when ``FOUNDATION_SKIP_DOTENV`` is 1/true/yes/on (same values as foundation-sdk's ``env_flag``).
+
+    The test suite sets it (``server/tests/conftest.py``) so a developer's ``server/.env`` can't override the
+    throwaway test settings (DB file, empty mail key, ...). foundation-sdk >= 7ee8a6f1 reads the same variable and
+    then skips its own import-time cwd ``.env`` load. Defined here rather than imported, so it also works with an
+    older foundation-sdk.
+    """
+    return os.getenv('FOUNDATION_SKIP_DOTENV', '').strip().lower() in ('1', 'true', 'yes', 'on')
+
+
+if not dotenv_skipped():
+    load_dotenv(override=True)
 
 # ============================================================================
 # 1. Flask App + Config
