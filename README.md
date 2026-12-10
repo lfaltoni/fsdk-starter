@@ -22,6 +22,7 @@ Use `./dev.sh --no-seed` to skip seeding on subsequent runs.
 ### Prerequisites
 
 - Python 3.12+ with `foundation-sdk` installed (`pip install -e ../path/to/foundation-sdk`)
+  (an editable install is for SDK maintainers; building an app here, never edit the SDK: see `CLAUDE.md`)
 - Node.js 18+
 - [fsdk-ts](https://github.com/lfaltoni/fsdk-ts) built (`dist/` is gitignored) — the frontend references it via `file:` path
 
