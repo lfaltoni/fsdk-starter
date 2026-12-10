@@ -169,11 +169,11 @@ LIFECYCLE_MODULES = [
 ]
 
 for module_path in LIFECYCLE_MODULES:
+    # No ImportError swallow: these modules ship with foundation-sdk, so a missing one is a typo or a
+    # version mismatch, and skipping it would silently drop its cleanup (e.g. session rows of deleted users).
     try:
         mod = importlib.import_module(module_path)
         mod.init(UserLifecycleRegistry)
-    except ImportError:
-        logger.warning(f'Lifecycle module not found: {module_path}')
     except Exception as e:
         logger.error(f'Failed to init lifecycle module {module_path}: {e}')
         raise
@@ -491,18 +491,20 @@ api.register_blueprint(invite_token_blp)
 # 15. Optional Domains (env-gated)
 # ============================================================================
 
-if os.getenv('ENABLE_BILLING', 'false').lower() == 'true':
-    try:
-        from foundation.billing.api import create_billing_blueprint
-        from flask_login import current_user, login_required
-        billing_blp = create_billing_blueprint(
-            owner_id_getter=lambda: current_user.user_id,
-            auth_decorators=[login_required],
-        )
-        api.register_blueprint(billing_blp)
-        logger.info('Billing domain enabled')
-    except ImportError:
-        logger.warning('Billing domain not available in this foundation-sdk version')
+_billing_enabled = os.getenv('ENABLE_BILLING', 'false').lower() == 'true'
+if _billing_enabled:
+    # No try/except ImportError: a wrong import or argument must stop the boot, not turn into a warning
+    # (the old block passed auth_decorators=, which create_billing_blueprint does not take, so the flag
+    # crashed the boot with a TypeError; the tenancy block had the same swallow and hid a wrong import).
+    from foundation.billing.api.smorest_billing_blueprint import create_billing_blueprint
+    from flask_login import current_user, login_required
+    billing_blp = create_billing_blueprint(
+        owner_id_getter=lambda: current_user.user_id,
+        read_decorators=[login_required],
+        write_decorators=[login_required],
+    )
+    api.register_blueprint(billing_blp)
+    logger.info('Billing domain enabled')
 
 # RBAC for the (optional) tenancy/teams domain. Set unconditionally so that
 # flipping ENABLE_TENANCY=true works out of the box — the teams service fails
@@ -523,14 +525,48 @@ app.config['RBAC'] = RBACConfig(
 )
 
 if os.getenv('ENABLE_TENANCY', 'false').lower() == 'true':
-    try:
-        from foundation.teams.api import create_team_blueprint
-        from flask_login import login_required
-        team_blp = create_team_blueprint(auth_decorators=[login_required])
-        api.register_blueprint(team_blp)
-        logger.info('Tenancy/teams domain enabled')
-    except ImportError:
-        logger.warning('Teams domain not available in this foundation-sdk version')
+    # No try/except ImportError here: a wrong import used to be swallowed into a
+    # warning, so the flag silently registered no team routes. A missing module
+    # must stop boot.
+    from foundation.billing import validate_wiring as _validate_billing_wiring
+    from foundation.billing.service import BillingService
+    from foundation.teams.service import TeamInviteService
+    from foundation.tenancy.api.smorest_tenancy_blueprint import create_team_blueprint
+    from foundation.tenancy.models import (  # noqa: F401  (tables for create_all)
+        Tenant,
+        TenantInvite,
+        TenantMembership,
+        TenantSubscription,
+        TenantUsageRecord,
+    )
+
+    # The invite route is tier-gated (check_tier_limit('members')). Without a
+    # BillingService the gate fails closed (billing.service_missing), so attach
+    # one with no payment provider and DECLARE the passthrough (the gate demands
+    # BILLING_PASSTHROUGH is True rather than inferring it).
+    # Only when billing is OFF: with ENABLE_BILLING=true the app must bring its own BillingService (a
+    # provider-less passthrough would make billing look enabled while charging nothing).
+    if getattr(app, 'billing_service', None) is None and not _billing_enabled:
+        app.billing_service = BillingService(TenantSubscription)
+        app.config['BILLING_PASSTHROUGH'] = True
+
+    team_blp = create_team_blueprint(
+        TeamInviteService(TenantInvite, TenantMembership), TenantMembership
+    )
+    api.register_blueprint(team_blp, url_prefix='/api/team')
+    # Turn any gate/wiring mistake into a boot error, not a 500 on a customer.
+    _validate_billing_wiring(app)
+    logger.info('Tenancy/teams domain enabled')
+
+# ENABLE_BILLING registers routes that read app.billing_service on every request. Without one they all
+# answer 500, so refuse the boot and say what to add (the starter cannot pick a payment provider or a
+# subscription model for you).
+if _billing_enabled and getattr(app, 'billing_service', None) is None:
+    raise RuntimeError(
+        'ENABLE_BILLING=true but app.billing_service is not set: add '
+        'app.billing_service = BillingService(<subscription model>, owner_fk=..., billing_config=BillingConfig('
+        'provider=...)) in app.py section 15 (see foundation/billing/DOMAIN.md), or set ENABLE_BILLING=false.'
+    )
 
 # ============================================================================
 # 15a. Rate Limiting (AFTER every blueprint is registered)
