@@ -14,8 +14,11 @@ A hit (any path in the committed tree of --rev, default HEAD, `git ls-tree -r`; 
   - a tracked symlink (mode 120000) whose target names foundation-sdk or fsdk-ts (the old "symlink the SDK in" setup).
 Not a hit: imports of the SDK, `requirements.txt` / `package.json` entries, vendored release archives
 (`vendor/fsdk/*.whl|*.tgz`, the DIST-PLAN pin layout).
-Exit 0 clean, 1 a hit (each printed), 2 not a git repo. Run: python3 tools/no_sdk_source.py [--repo DIR]
-The pre-push hook (.githooks/pre-push) runs it; test: tools/tests/test_no_sdk_source.py.
+Exit 0 clean, 1 a hit (each printed), 2 not a git repo. Run: python3 tools/no_sdk_source.py [--repo DIR] [--rev REV]
+With --stdin-refs (what .githooks/pre-push passes) it reads git's ref lines on stdin ("<local ref> <local sha>
+<remote ref> <remote sha>") and checks the tree of EVERY pushed local sha (a delete, local sha all zeros, is skipped),
+not just HEAD: `git push origin side` from main must not slip past (HQ 2026-12-11). Without the flag it never reads
+stdin (an agent or CI shell's open stdin would hang it) and checks --rev (default HEAD). Test: tools/tests/test_no_sdk_source.py.
 """
 
 import argparse
@@ -64,13 +67,38 @@ def hits(repo, rev='HEAD'):
     return found
 
 
-def main(argv=None):
+def pushed_revs(stdin_text):
+    """The local shas a push sends, from git's pre-push stdin; deletes (all-zero local sha) skipped.
+
+    None when there are no ref lines at all (run by hand), so the caller falls back to one rev."""
+    revs, saw_line = [], False
+    for ln in (stdin_text or '').splitlines():
+        parts = ln.split()
+        if len(parts) != 4:
+            continue
+        saw_line = True
+        local_ref, local_sha = parts[0], parts[1]
+        if set(local_sha) == {'0'}:
+            continue
+        revs.append((local_ref, local_sha))
+    return revs if saw_line else None
+
+
+def main(argv=None, stdin_text=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--repo', default='.')
-    ap.add_argument('--rev', default='HEAD')
+    ap.add_argument('--rev', default=None)
+    ap.add_argument('--stdin-refs', action='store_true', help="read git's pre-push ref lines on stdin")
     a = ap.parse_args(argv)
+    if a.stdin_refs and stdin_text is None:
+        stdin_text = sys.stdin.read()
+    pushed = pushed_revs(stdin_text) if a.stdin_refs and not a.rev else None
+    targets = pushed if pushed is not None else [(a.rev or 'HEAD', a.rev or 'HEAD')]
     try:
-        found = hits(a.repo, a.rev)
+        found = []
+        for label, rev in targets:
+            for f in hits(a.repo, rev):
+                found.append(f if pushed is None else f'{label} ({rev[:12]}): {f}')
     except (RuntimeError, OSError) as e:
         print(f'no_sdk_source: could not run: {e}', file=sys.stderr)
         return 2
