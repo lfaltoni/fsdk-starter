@@ -6,7 +6,18 @@
 refs=$(cat)
 printf '%s\n' "$refs" | python3 tools/public_denylist.py "$@" || { echo "pre-push: public denylist hit, push blocked." >&2; exit 1; }
 printf '%s\n' "$refs" | python3 tools/no_sdk_source.py --stdin-refs || { echo "pre-push: SDK source inside the app (see CLAUDE.md), push blocked." >&2; exit 1; }
+python3 tools/sdk_pins.py || { echo "pre-push: frontend must pin fsdk-ts to a git sha (tools/sdk_pins.py), push blocked." >&2; exit 1; }
 python3 -m unittest discover -s tools/tests -q || { echo "pre-push: tools/tests failed, push blocked." >&2; exit 1; }
+# Frontend type check against the pinned fsdk-ts: `next build` would catch an fsdk-ts API drift, but nothing ran it
+# before a push. tsc comes from frontend/node_modules (cd frontend && npm ci; a git worktree links the main
+# checkout's frontend/node_modules in). Fails closed; STARTER_SKIP_FRONTEND_CHECKS=<reason> declares a deliberate skip.
+if [ -n "$STARTER_SKIP_FRONTEND_CHECKS" ]; then
+  echo "pre-push: frontend type check SKIPPED: $STARTER_SKIP_FRONTEND_CHECKS" >&2
+else
+  [ -x ./frontend/node_modules/.bin/tsc ] || { echo "pre-push: no frontend/node_modules/.bin/tsc (cd frontend && npm ci, or link node_modules in a worktree), push blocked." >&2; exit 1; }
+  echo "pre-push: type-checking frontend..."
+  (cd frontend && ./node_modules/.bin/tsc --noEmit) || { echo "pre-push: frontend type errors, push blocked." >&2; exit 1; }
+fi
 # The server's own tests (uploads traversal, media authz, rate limits ...) gate the push too. Interpreter: this
 # checkout's server/.venv, then the main checkout's (shared by every worktree), then $STARTER_TEST_PYTHON, then python3.
 # Fails closed when none can import pytest; STARTER_SKIP_SERVER_TESTS=<reason> declares a deliberate skip.

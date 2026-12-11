@@ -24,7 +24,8 @@ Use `./dev.sh --no-seed` to skip seeding on subsequent runs.
 - Python 3.12+ with `foundation-sdk` installed (`pip install -e ../path/to/foundation-sdk`)
   (an editable install is for SDK maintainers; building an app here, never edit the SDK: see `CLAUDE.md`)
 - Node.js 18+
-- [fsdk-ts](https://github.com/lfaltoni/fsdk-ts) built (`dist/` is gitignored) — the frontend references it via `file:` path
+- Node.js and git: the frontend installs [fsdk-ts](https://github.com/lfaltoni/fsdk-ts) as a git dependency pinned to a commit
+  (`frontend/package.json`; its `prepare` builds `dist/` during `npm ci`). Nothing to build or check out by hand.
 
 ## File Structure
 
@@ -149,7 +150,10 @@ MFA, billing, and tenancy are env-gated. When their env vars are empty/false, th
 
 ### Turbopack + fsdk-ts
 
-Turbopack cannot follow symlinks outside the project root. The frontend's `package.json` references fsdk-ts via `"file:../../rihla/fsdk-ts"` — use `npm install --install-links` so the dependency is copied into `node_modules/` instead of symlinked. `dev.sh` handles this automatically.
+fsdk-ts is a normal installed package (`"fsdk-ts": "git+https://github.com/lfaltoni/fsdk-ts.git#<sha>"`), copied into
+`node_modules/` by `npm ci`, so Turbopack needs no symlink workaround. To move to a newer fsdk-ts: read its
+`CHANGELOG.md`, change the sha in `frontend/package.json`, run `npm install` in `frontend/` (updates the lock), then
+`npm run typecheck` and `npm run build`. `tools/sdk_pins.py` (pre-push and CI) refuses anything but a full sha.
 
 ## Adding Your Own Domain
 

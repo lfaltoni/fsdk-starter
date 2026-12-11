@@ -63,14 +63,9 @@ fi
 
 mkdir -p "$ROOT_DIR/server/instance"
 
-if [ ! -d "$ROOT_DIR/fsdk-ts/dist" ]; then
-  echo -e "${YELLOW}[setup]${NC} Building fsdk-ts..."
-  (cd "$ROOT_DIR/fsdk-ts" && npm install && npm run build)
-fi
-
 if [ ! -d "$ROOT_DIR/frontend/node_modules" ]; then
   echo -e "${YELLOW}[setup]${NC} Installing frontend dependencies..."
-  (cd "$ROOT_DIR/frontend" && npm install --install-links)
+  (cd "$ROOT_DIR/frontend" && npm ci)  # fsdk-ts comes from its pinned git sha (frontend/package.json)
 fi
 
 # ── 1. Seed admin + Start Backend API (port 5001) ────────────────────────────

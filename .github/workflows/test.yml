@@ -1,0 +1,72 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+env:
+  # foundation-sdk commit the server tests run against (a full sha; tools/sdk_pins.py checks it). Bump it like the
+  # fsdk-ts pin in frontend/package.json: read the SDK's CHANGELOG first, then run the tests.
+  FSDK_REF: 70d34c7df46b26e5c7a206f7dfccb769c42ee491
+jobs:
+  frontend-and-tools:
+    # Needs no secret: fsdk-ts is public and pinned to a sha in frontend/package.json (its prepare builds dist/).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.12"
+      - name: pytest for the pre-push sandbox tests
+        run: python -m pip install pytest
+      - name: frontend install (fsdk-ts from its pinned sha)
+        run: npm ci
+        working-directory: frontend
+      - name: SDK pins (same command as .githooks/pre-push)
+        run: python3 tools/sdk_pins.py
+      - name: no SDK source in the tree (same check as .githooks/pre-push, on the pushed commit)
+        run: python3 tools/no_sdk_source.py
+      - name: tools/tests (same command as .githooks/pre-push)
+        run: python3 -m unittest discover -s tools/tests -q
+      - name: frontend type check (same command as .githooks/pre-push)
+        run: ./node_modules/.bin/tsc --noEmit
+        working-directory: frontend
+      - name: frontend build
+        run: npm run build
+        working-directory: frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+  server:
+    # foundation-sdk is a PRIVATE repo: this job needs the repo secret FSDK_READ_TOKEN (a fine-grained PAT with
+    # read-only Contents on lfaltoni/foundation-sdk). Until that secret exists this job fails at its first step, on
+    # purpose and with that message; nothing else in CI waits on it.
+    runs-on: ubuntu-latest
+    steps:
+      - name: FSDK_READ_TOKEN present
+        env:
+          TOKEN: ${{ secrets.FSDK_READ_TOKEN }}
+        run: |
+          [ -n "$TOKEN" ] || { echo "::error::repo secret FSDK_READ_TOKEN is not set (read-only PAT for lfaltoni/foundation-sdk)"; exit 1; }
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v4.2.2
+        with:
+          repository: lfaltoni/foundation-sdk
+          ref: ${{ env.FSDK_REF }}
+          token: ${{ secrets.FSDK_READ_TOKEN }}
+          path: _ci_fsdk
+          persist-credentials: false
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.12"
+      - name: install foundation-sdk at FSDK_REF + the app's requirements (minus the SDK line, as scripts/setup.sh)
+        run: |
+          python -m pip install ./_ci_fsdk pytest
+          grep -viE '^[[:space:]]*(-e[[:space:]]+)?\.?/?.*foundation-sdk([[:space:]]*(#.*)?$|\[)' server/requirements.txt > /tmp/req.txt || true
+          python -m pip install -r /tmp/req.txt
+      - name: server tests (same suite as .githooks/pre-push)
+        run: python -m pytest -q -p no:cacheprovider tests
+        working-directory: server

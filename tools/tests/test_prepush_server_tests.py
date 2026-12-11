@@ -2,7 +2,8 @@
 
 Before, nothing ran server/tests (the /uploads traversal and media-authz regression tests) before a push. Each test
 runs a copy of the real .githooks/pre-push in a throwaway sandbox: the denylist and SDK-source tools are stubbed to
-pass, tools/tests holds one passing test, and server/tests holds the test under study. No GIT_* is inherited.
+pass (sdk_pins too, and the frontend tsc is an `exit 0` stub), tools/tests holds one passing test, and server/tests
+holds the test under study. No GIT_* is inherited.
 """
 
 import os
@@ -31,6 +32,11 @@ class PrePushServerTestsTest(unittest.TestCase):
         (root / 'tools' / 'tests').mkdir(parents=True)
         (root / 'tools' / 'public_denylist.py').write_text(STUB)
         (root / 'tools' / 'no_sdk_source.py').write_text(STUB)
+        (root / 'tools' / 'sdk_pins.py').write_text('')
+        tsc = root / 'frontend' / 'node_modules' / '.bin' / 'tsc'  # the frontend type check passes here (own test file)
+        tsc.parent.mkdir(parents=True)
+        tsc.write_text('#!/bin/sh\nexit 0\n')
+        tsc.chmod(0o755)
         (root / 'tools' / 'tests' / 'test_ok.py').write_text(
             'import unittest\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n')
         (root / 'server' / 'tests').mkdir(parents=True)

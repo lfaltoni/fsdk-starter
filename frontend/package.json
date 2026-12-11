@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "fsdk-ts": "file:../fsdk-ts",
+    "fsdk-ts": "git+https://github.com/lfaltoni/fsdk-ts.git#4a9bf8ac63204a532453da0d6ecfba468e89a551",
     "next": "^15.3.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

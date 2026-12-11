@@ -27,6 +27,10 @@ This repo is an **app built on two SDKs**: `foundation-sdk` (Python, imported as
 - `cd server && python -m pytest tests` green. The pre-push hook runs them too and refuses the push when they fail
   (interpreter: `server/.venv`, else `$STARTER_TEST_PYTHON`, else `python3`; a deliberate skip is
   `STARTER_SKIP_SERVER_TESTS=<reason>`).
-- `cd frontend && npm run build` green when the frontend changed.
+- `cd frontend && npm run build` green when the frontend changed. The pre-push hook type-checks the frontend
+  (`frontend/node_modules/.bin/tsc`, so `cd frontend && npm ci` once; a deliberate skip is
+  `STARTER_SKIP_FRONTEND_CHECKS=<reason>`) and runs `tools/sdk_pins.py`: fsdk-ts must stay pinned to a full git sha.
+- CI (`.github/workflows/test.yml`) runs the same checks plus the build; its server job needs the repo secret
+  `FSDK_READ_TOKEN` (foundation-sdk is private) and tests against the `FSDK_REF` sha in that file.
 - This repo is **public**: the pre-push hook refuses private hosts, IPs, home paths and keys
   (`tools/public_denylist.py`). Never commit `server/.env`.
