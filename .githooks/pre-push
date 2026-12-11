@@ -7,3 +7,18 @@ refs=$(cat)
 printf '%s\n' "$refs" | python3 tools/public_denylist.py "$@" || { echo "pre-push: public denylist hit, push blocked." >&2; exit 1; }
 printf '%s\n' "$refs" | python3 tools/no_sdk_source.py --stdin-refs || { echo "pre-push: SDK source inside the app (see CLAUDE.md), push blocked." >&2; exit 1; }
 python3 -m unittest discover -s tools/tests -q || { echo "pre-push: tools/tests failed, push blocked." >&2; exit 1; }
+# The server's own tests (uploads traversal, media authz, rate limits ...) gate the push too. Interpreter: this
+# checkout's server/.venv, then the main checkout's (shared by every worktree), then $STARTER_TEST_PYTHON, then python3.
+# Fails closed when none can import pytest; STARTER_SKIP_SERVER_TESTS=<reason> declares a deliberate skip.
+if [ -n "$STARTER_SKIP_SERVER_TESTS" ]; then
+  echo "pre-push: server tests SKIPPED: $STARTER_SKIP_SERVER_TESTS" >&2
+else
+  main_venv="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../server/.venv/bin/python"
+  py=""
+  for c in ./server/.venv/bin/python "$main_venv" "$STARTER_TEST_PYTHON" python3; do
+    [ -n "$c" ] && "$c" -c 'import pytest' >/dev/null 2>&1 && { py="$c"; break; }
+  done
+  [ -n "$py" ] || { echo "pre-push: no Python with pytest (run scripts/setup.sh, or set STARTER_TEST_PYTHON), push blocked." >&2; exit 1; }
+  echo "pre-push: running server tests ($py)..."
+  (cd server && "$py" -m pytest -q -p no:cacheprovider tests) || { echo "pre-push: server/tests failed, push blocked." >&2; exit 1; }
+fi
