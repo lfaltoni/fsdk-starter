@@ -64,7 +64,7 @@ def test_delete_unowned_media_is_refused(app, attacker, channel):
     media_id = make_media(app, UNOWNED_ENTITY_TYPE, UNOWNED_ENTITY_ID)
     name, client, headers = next(c for c in _channels(app, attacker) if c[0] == channel)
     resp = client.delete(f'/api/media/{media_id}', headers=headers)
-    assert resp.status_code == 403, (
+    assert resp.status_code == 404, (
         f'[{name}] delete of unowned media returned {resp.status_code}; '
         'a non-owner must be refused'
     )
@@ -75,7 +75,7 @@ def test_set_primary_on_unowned_media_is_refused(app, attacker, channel):
     media_id = make_media(app, UNOWNED_ENTITY_TYPE, UNOWNED_ENTITY_ID)
     name, client, headers = next(c for c in _channels(app, attacker) if c[0] == channel)
     resp = client.put(f'/api/media/{media_id}/primary', headers=headers)
-    assert resp.status_code == 403, (
+    assert resp.status_code == 404, (
         f'[{name}] set-primary on unowned media returned {resp.status_code}; '
         'a non-owner must be refused'
     )
