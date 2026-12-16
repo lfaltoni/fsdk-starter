@@ -3,11 +3,14 @@
 interface PaginationProps {
   page: number
   hasNext: boolean
+  /** Number of pages and of rows in the whole list, shown when the API sends them. */
+  pages?: number
+  total?: number
   onPrev: () => void
   onNext: () => void
 }
 
-export default function Pagination({ page, hasNext, onPrev, onNext }: PaginationProps) {
+export default function Pagination({ page, hasNext, pages, total, onPrev, onNext }: PaginationProps) {
   return (
     <div className="flex items-center justify-between pt-4">
       <button
@@ -17,7 +20,11 @@ export default function Pagination({ page, hasNext, onPrev, onNext }: Pagination
       >
         Previous
       </button>
-      <span className="text-sm text-gray-500">Page {page}</span>
+      <span className="text-sm text-gray-500">
+        Page {page}
+        {pages !== undefined && ` of ${Math.max(1, pages)}`}
+        {total !== undefined && ` · ${total} total`}
+      </span>
       <button
         onClick={onNext}
         disabled={!hasNext}

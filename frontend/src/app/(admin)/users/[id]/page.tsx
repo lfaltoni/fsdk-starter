@@ -16,7 +16,7 @@ export default function UserDetailPage() {
     if (id) getUserDetail(id)
   }, [id, getUserDetail])
 
-  const user = selectedUser as any
+  const user = selectedUser?.user
 
   if (isLoading && !user) return <LoadingSpinner className="mt-16" />
 
@@ -34,22 +34,20 @@ export default function UserDetailPage() {
             <Row label="Email" value={user.email} />
             <Row label="User ID" value={user.user_id} />
             <Row label="Role" value={user.platform_role || 'user'} />
-            <Row label="Status" value={user.is_active !== false ? 'Active' : 'Disabled'} />
+            <Row label="Status" value={user.active ? 'Active' : 'Disabled'} />
             <Row label="Created" value={user.created_at || '—'} />
-            {user.mfa_enrolled !== undefined && (
-              <Row label="MFA" value={user.mfa_enrolled ? 'Enrolled' : 'Not enrolled'} />
-            )}
+            <Row label="MFA" value={selectedUser?.mfa_enrolled ? 'Enrolled' : 'Not enrolled'} />
           </div>
 
           <div className="flex gap-3">
             <button
-              onClick={() => setAccountStatus(user.user_id, !user.is_active)}
+              onClick={() => setAccountStatus(user.user_id, !user.active)}
               disabled={isSubmitting}
               className={`rounded-md px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${
-                user.is_active !== false ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'
+                user.active ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'
               }`}
             >
-              {user.is_active !== false ? 'Disable account' : 'Enable account'}
+              {user.active ? 'Disable account' : 'Enable account'}
             </button>
             <button
               onClick={() => resendMfa(user.user_id)}

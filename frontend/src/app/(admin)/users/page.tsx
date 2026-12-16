@@ -28,11 +28,11 @@ export default function UsersPage() {
         <>
           <DataTable
             headers={['Name', 'Email', 'Role', 'Status', '']}
-            rows={users.map((u: any) => [
+            rows={users.map((u) => [
               `${u.first_name || ''} ${u.last_name || ''}`.trim() || '—',
               u.email,
               u.platform_role || 'user',
-              u.is_active !== false ? 'Active' : 'Disabled',
+              u.active ? 'Active' : 'Disabled',
               <Link key={u.user_id} href={`/users/${u.user_id}`} className="text-blue-600 hover:underline text-xs">
                 View
               </Link>,
@@ -41,7 +41,9 @@ export default function UsersPage() {
           />
           <Pagination
             page={page}
-            hasNext={meta ? meta.page < meta.pages : false}
+            hasNext={page < (meta?.pages ?? 1)}
+            pages={meta?.pages}
+            total={meta?.total}
             onPrev={() => setPage((p) => Math.max(1, p - 1))}
             onNext={() => setPage((p) => p + 1)}
           />

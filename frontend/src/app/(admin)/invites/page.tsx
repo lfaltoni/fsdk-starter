@@ -5,31 +5,41 @@ import { useInvites } from 'fsdk-ts'
 import PageHeader from '@/components/PageHeader'
 import FormField from '@/components/FormField'
 import DataTable from '@/components/DataTable'
+import Pagination from '@/components/Pagination'
 import ErrorMessage from '@/components/ErrorMessage'
 import LoadingSpinner from '@/components/LoadingSpinner'
 
 export default function InvitesPage() {
   const {
-    invites, isLoading, isSubmitting, error,
+    invites, meta, isLoading, isSubmitting, error,
     create, listAll, listPending, revoke, clearError,
   } = useInvites()
 
   const [email, setEmail] = useState('')
   const [tab, setTab] = useState<'all' | 'pending'>('all')
+  const [page, setPage] = useState(1)
+  const [reload, setReload] = useState(0)   // bumped after a create or revoke, so rows and total come from the server again
 
   useEffect(() => {
-    tab === 'all' ? listAll() : listPending()
-  }, [tab, listAll, listPending])
+    tab === 'all' ? listAll(page) : listPending(page)
+  }, [tab, page, reload, listAll, listPending])
+
+  // revoking the only invite on the last page leaves that page empty: go to the new last page
+  useEffect(() => {
+    if (meta && meta.page === page && page > Math.max(1, meta.pages)) setPage(Math.max(1, meta.pages))
+  }, [meta, page])
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
     await create({ email })
     setEmail('')
-    tab === 'all' ? listAll() : listPending()
+    setPage(1)
+    setReload((n) => n + 1)
   }
 
   const handleRevoke = async (inviteId: string) => {
     await revoke(inviteId)
+    setReload((n) => n + 1)
   }
 
   return (
@@ -61,7 +71,7 @@ export default function InvitesPage() {
         {(['all', 'pending'] as const).map((t) => (
           <button
             key={t}
-            onClick={() => setTab(t)}
+            onClick={() => { setTab(t); setPage(1) }}
             className={`pb-2 text-sm font-medium border-b-2 ${
               tab === t ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
@@ -74,25 +84,35 @@ export default function InvitesPage() {
       {isLoading ? (
         <LoadingSpinner />
       ) : (
-        <DataTable
-          headers={['Email', 'Token', 'Status', 'Created', '']}
-          rows={(invites || []).map((inv: any) => [
-            inv.email || '—',
-            <code key="token" className="text-xs bg-gray-100 px-1 py-0.5 rounded">{inv.token?.slice(0, 12)}...</code>,
-            inv.status || '—',
-            inv.created_at ? new Date(inv.created_at).toLocaleDateString() : '—',
-            inv.status === 'pending' ? (
-              <button
-                key="revoke"
-                onClick={() => handleRevoke(inv.id)}
-                className="text-xs text-red-500 hover:text-red-700"
-              >
-                Revoke
-              </button>
-            ) : null,
-          ])}
-          emptyMessage="No invites"
-        />
+        <>
+          <DataTable
+            headers={['Email', 'Token', 'Status', 'Created', '']}
+            rows={invites.map((inv) => [
+              inv.email || '—',
+              <code key="token" className="text-xs bg-gray-100 px-1 py-0.5 rounded">{inv.token?.slice(0, 12)}...</code>,
+              inv.status || '—',
+              inv.created_at ? new Date(inv.created_at).toLocaleDateString() : '—',
+              inv.status === 'pending' ? (
+                <button
+                  key="revoke"
+                  onClick={() => handleRevoke(inv.id)}
+                  className="text-xs text-red-500 hover:text-red-700"
+                >
+                  Revoke
+                </button>
+              ) : null,
+            ])}
+            emptyMessage="No invites"
+          />
+          <Pagination
+            page={page}
+            hasNext={page < (meta?.pages ?? 1)}
+            pages={meta?.pages}
+            total={meta?.total}
+            onPrev={() => setPage((p) => Math.max(1, p - 1))}
+            onNext={() => setPage((p) => p + 1)}
+          />
+        </>
       )}
     </div>
   )
